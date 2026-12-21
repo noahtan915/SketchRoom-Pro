@@ -1,3 +1,5 @@
+// Last AI Review: 2026-12-18T08:51:35.239-08:00
+
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
@@ -12,42 +14,49 @@ import { getSocket } from '../lib/socket';
 import type { ChatMessage } from '../store/slices/chatSlice';
 
 /**
- * Chat component providing real-time messaging capabilities within a specific room.
- * Manages socket connections, message history, and UI states for the chat overlay.
+ * Chat component providing a real-time messaging interface.
+ * Synchronizes with a Socket.io backend to facilitate room-based communication
+ * and manages message persistence via Redux state.
  */
 export default function Chat() {
   const dispatch = useAppDispatch();
+  
+  // State extraction from Redux store
   const { messages, username, isConnected } = useAppSelector((state) => state.chat);
   const { roomId, userId } = useAppSelector((state) => state.whiteboard);
   const { user: authUser, token } = useAppSelector((state) => state.auth);
   
-  /** Resolve the active user identity from either auth state or whiteboard session */
+  // Computed identity values
   const displayUsername = authUser?.username || username;
   const currentUserId = authUser?.id || userId || 'unknown';
 
+  // Local UI state
   const [inputMessage, setInputMessage] = useState('');
   const [isOpen, setIsOpen] = useState(true);
   
+  // DOM references for scroll and input management
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   /**
-   * Smoothly scrolls the message container to the latest message.
+   * Forces the message container to scroll to the bottom.
+   * Invoked whenever the message list updates.
    */
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
   /**
-   * Automatically scroll down whenever the messages array is updated.
+   * Effect hook to trigger scrolling logic on message updates.
    */
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
 
   /**
-   * Handles the lifecycle of the socket connection for the chat room.
-   * Includes event listeners for connection status, message history, and real-time updates.
+   * Orchestrates the socket connection lifecycle.
+   * Handles room joining, event subscription for incoming messages/history,
+   * and ensures proper cleanup of listeners on component unmount or room changes.
    */
   useEffect(() => {
     if (!roomId) return;
@@ -60,6 +69,7 @@ export default function Chat() {
       }
     };
 
+    // Connection lifecycle events
     socket.on('connect', () => {
       dispatch(setChatConnected(true));
       joinChatRoom();
@@ -69,6 +79,7 @@ export default function Chat() {
       dispatch(setChatConnected(false));
     });
 
+    // Message data events
     socket.on('chat-history', (history: ChatMessage[]) => {
       dispatch(setMessages(history));
     });
@@ -77,14 +88,17 @@ export default function Chat() {
       dispatch(addMessage(message));
     });
 
+    // Error handling
     socket.on('error', (error: { message: string }) => {
-      console.error('Chat error:', error);
+      console.error('Socket Chat Error:', error);
     });
 
+    // Immediate join attempt if socket is already established
     if (socket.connected) {
       joinChatRoom();
     }
 
+    // Cleanup phase: unsubscribe from listeners and leave the virtual room
     return () => {
       socket.off('connect');
       socket.off('disconnect');
@@ -98,8 +112,10 @@ export default function Chat() {
   }, [roomId, dispatch]);
 
   /**
-   * Dispatches the current message to the server and resets the local input state.
-   * @param e - Form event from the message input submission.
+   * Transmits the user's message payload to the server.
+   * Prevents empty submissions and resets the input field upon success.
+   * 
+   * @param e - React form event object
    */
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,9 +136,11 @@ export default function Chat() {
   };
 
   /**
-   * Transforms a date object or string into a human-readable relative time format.
-   * @param timestamp - The date to be formatted.
-   * @returns A string representing elapsed time (e.g., "5m ago") or a specific date.
+   * Formats a timestamp into a relative human-readable string.
+   * Logic branches between 'Just now', minute/hour offsets, or a localized date.
+   * 
+   * @param timestamp - String or Date object representing the message creation time
+   * @returns Formatted time string
    */
   const formatTimestamp = (timestamp: Date | string) => {
     const date = typeof timestamp === 'string' ? new Date(timestamp) : timestamp;
@@ -142,6 +160,7 @@ export default function Chat() {
     });
   };
 
+  // Minimized chat trigger UI
   if (!isOpen) {
     return (
       <button
@@ -159,7 +178,7 @@ export default function Chat() {
       className="fixed bottom-4 right-4 z-50 w-80 h-96 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 flex flex-col"
       data-chat-container="true"
     >
-      {/* Header section with connection status indicator */}
+      {/* Header: Displays title and connection status */}
       <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
         <div className="flex items-center gap-2">
           <div
@@ -177,7 +196,7 @@ export default function Chat() {
         </button>
       </div>
 
-      {/* Main message feed */}
+      {/* Message Feed: Renders chat history or empty state */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
         {messages.length === 0 ? (
           <div className="text-center text-gray-500 dark:text-gray-400 text-sm py-8">
@@ -218,7 +237,7 @@ export default function Chat() {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Message composition and submission form */}
+      {/* Input Form: Handles user interaction and message submission */}
       <form onSubmit={handleSendMessage} className="p-4 border-t border-gray-200 dark:border-gray-700">
         <div className="flex gap-2">
           <input
